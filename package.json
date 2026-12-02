@@ -1,0 +1,30 @@
+{
+  "name": "overleaf-math-snippets",
+  "version": "0.1.0",
+  "description": "Context-aware LaTeX math snippets for Overleaf Code Editor",
+  "license": "MIT",
+  "repository": "https://github.com/SecBack/overleaf-snippets",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wxt",
+    "build": "wxt build",
+    "zip": "wxt zip",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
+    "postinstall": "wxt prepare"
+  },
+  "packageManager": "yarn@1.22.22+sha512.a6b2f7906b721bba3d67d4aff083df04dad64c399707841b7acf00f6b133b7ac24255f2652fa22ae3534329dc6180534e98d17432037ff6fd140556e2bb3137e",
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/chrome": "^0.3.9",
+    "@wxt-dev/module-svelte": "^2.0.5",
+    "svelte": "^5.59.2",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2",
+    "wxt": "^0.21.5"
+  }
+}
