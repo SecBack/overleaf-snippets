@@ -72,4 +72,59 @@ describe('mathExit', () => {
     expect(textEnd).toBe(insideText.indexOf('}$') + 1);
     expect(findMathExitOffset(insideText, textEnd!)).toBe(insideText.length);
   });
+
+  it('jumps directly into an empty next superscript, subscript, or fraction brace', () => {
+    const sumSub = '$\\sum_{i=1}^{}$';
+    const intoSup = findMathExitOffset(sumSub, sumSub.indexOf('1') + 1);
+    expect(intoSup).toBe(sumSub.indexOf('^{}') + 2);
+    const outBrace = findMathExitOffset(sumSub, intoSup!);
+    expect(outBrace).toBe(sumSub.length - 1);
+
+    const sumSup = '$\\sum^{n}_{}$';
+    const intoSub = findMathExitOffset(sumSup, sumSup.indexOf('n') + 1);
+    expect(intoSub).toBe(sumSup.indexOf('_{}') + 2);
+
+    const frac = '$\\frac{a}{}$';
+    const intoDen = findMathExitOffset(frac, frac.indexOf('{a}') + 2);
+    expect(intoDen).toBe(frac.indexOf('{}') + 1);
+  });
+
+  it('walks commands to first bracket, words to end, and non-empty sibling scripts', () => {
+    const fr = '$\\frac{}{}$';
+    expect(findMathExitOffset(fr, fr.indexOf('fr') + 2)).toBe(fr.indexOf('{') + 1);
+    expect(findMathExitOffset(fr, fr.indexOf('frac') + 4)).toBe(fr.indexOf('{') + 1);
+
+    const su = '$\\sum_{}^{}$';
+    expect(findMathExitOffset(su, su.indexOf('su') + 2)).toBe(su.indexOf('_{') + 2);
+    expect(findMathExitOffset(su, su.indexOf('sum') + 3)).toBe(su.indexOf('_{') + 2);
+
+    const sq = '$\\sqrt[3]{x}$';
+    expect(findMathExitOffset(sq, sq.indexOf('sq') + 2)).toBe(sq.indexOf('{x}') + 1);
+
+    const lf = '$\\left( x \\right)$';
+    expect(findMathExitOffset(lf, lf.indexOf('le') + 2)).toBe(lf.indexOf('(') + 1);
+
+    const sig = '$\\sigma + 1$';
+    expect(findMathExitOffset(sig, sig.indexOf('sig') + 3)).toBe(sig.indexOf(' + 1'));
+
+    const num = '$x + 1234$';
+    expect(findMathExitOffset(num, num.indexOf('12') + 2)).toBe(num.indexOf('$', 1));
+
+    const pow = '$x^{2}$';
+    expect(findMathExitOffset(pow, pow.indexOf('^{'))).toBe(pow.indexOf('{2}') + 1);
+
+    // Non-empty sibling script: `\sum_{i=1|}^{n}` -> `^{n|}` -> `^{n}|` -> `$|`
+    const fullSum = '$\\sum_{i=1}^{n}$';
+    const s1 = findMathExitOffset(fullSum, fullSum.indexOf('1') + 1);
+    expect(s1).toBe(fullSum.indexOf('^{n}') + 3);
+    const s2 = findMathExitOffset(fullSum, s1!);
+    expect(s2).toBe(fullSum.indexOf('^{n}') + 4);
+    expect(findMathExitOffset(fullSum, s2!)).toBe(fullSum.length);
+
+    // `|\end{equation}` exits past `\end{equation}` rather than jumping into `{equation}`
+    const env = '\\begin{equation}\nx\n\\end{equation} next';
+    expect(findMathExitOffset(env, env.indexOf('\\end'))).toBe(env.indexOf(' next'));
+
+    expect(findMathExitOffset('hello world', 5)).toBeNull();
+  });
 });

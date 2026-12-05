@@ -25,7 +25,6 @@ function inferBracketTabstops(text: string, insertStart: number): Tabstop[] {
     const open = match[1] ?? '';
     const inner = match[2] ?? '';
     const close = match[3] ?? '';
-    // Ensure opener and closer match (e.g., avoid pairing `(` with `\}`).
     if (BRACKET_PAIRS[open] !== close) continue;
     const matchStart = match.index ?? 0;
     // Place the cursor in the middle of any inner spacing (`{  }` -> `{ | }`) or directly between `{}`.
@@ -53,7 +52,6 @@ export function parseTabstops(
     text += replacement.slice(lastIndex, matchStart);
     const numStr = match[1] ?? match[3];
     const defaultVal = match[2] ?? '';
-    // Compute offsets relative to `insertStart` after stripping prior tabstop markers.
     const from = insertStart + text.length;
     text += defaultVal;
     const to = insertStart + text.length;
@@ -79,6 +77,20 @@ export function createTabstopSession(tabstops: Tabstop[]): TabstopSession | null
 // Return the currently focused tabstop in the session.
 export function currentTabstop(session: TabstopSession): Tabstop | null {
   return session.tabstops[session.current] ?? null;
+}
+
+// Collect all remaining tabstops from innermost to outermost session in exact Tab-jump order.
+export function getUpcomingTabstops(sessions: TabstopSession[]): Tabstop[] {
+  const upcoming: Tabstop[] = [];
+  for (let s = sessions.length - 1; s >= 0; s--) {
+    const session = sessions[s];
+    if (!session) continue;
+    for (let i = session.current + 1; i < session.tabstops.length; i++) {
+      const stop = session.tabstops[i];
+      if (stop) upcoming.push(stop);
+    }
+  }
+  return upcoming;
 }
 
 // Advance to the next tabstop, ending the session once the final placeholder is reached.
@@ -111,6 +123,26 @@ export function prevTabstop(
     tabstop: target,
     session: { ...session, current: prevIdx },
   };
+}
+
+// Compute the minimal single-range edit `{ from, to, insertedLength }` between two document strings.
+export function diffSingleEdit(
+  prev: string,
+  next: string,
+): { from: number; to: number; insertedLength: number } | null {
+  if (prev === next) return null;
+  let prefix = 0;
+  const minLen = Math.min(prev.length, next.length);
+  while (prefix < minLen && prev[prefix] === next[prefix]) prefix++;
+
+  let prevEnd = prev.length;
+  let nextEnd = next.length;
+  // Shrink from both ends until hitting the mismatch or prefix boundary so overlapping edits stay minimal.
+  while (prevEnd > prefix && nextEnd > prefix && prev[prevEnd - 1] === next[nextEnd - 1]) {
+    prevEnd--;
+    nextEnd--;
+  }
+  return { from: prefix, to: prevEnd, insertedLength: nextEnd - prefix };
 }
 
 // Shift a single offset across a document replacement `[changeFrom, changeTo) -> insertedLength`.

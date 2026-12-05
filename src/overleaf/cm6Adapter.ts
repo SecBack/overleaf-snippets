@@ -5,6 +5,13 @@ export interface CM6SelectionRange {
   empty: boolean;
 }
 
+export interface CM6Rect {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
 export interface CM6View {
   state: {
     doc: {
@@ -15,6 +22,8 @@ export interface CM6View {
       main: CM6SelectionRange;
     };
   };
+  scrollDOM?: HTMLElement;
+  coordsAtPos?(pos: number, side?: -1 | 1): CM6Rect | null;
   dispatch(spec: {
     changes?: { from: number; to: number; insert: string };
     selection?: { anchor: number; head?: number };

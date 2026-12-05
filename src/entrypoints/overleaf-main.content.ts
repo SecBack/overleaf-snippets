@@ -1,13 +1,20 @@
+import { getUpcomingTabstops } from '../core/engine/tabstops';
 import { scanMathContext } from '../core/math/mathContext';
+import { findMathBlockExit, findMathGroupExit } from '../core/math/mathExit';
+import { getGridTabInsert } from '../core/math/matrixShortcuts';
 import { findEditorView } from '../overleaf/cm6Adapter';
+import { tryExitGridEnv, tryGridEnter, tryGridTab } from '../overleaf/gridRunner';
 import {
+  clearRunnerSessions,
   createRunnerState,
   stepTabstop,
-  syncSessionAfterInput,
+  syncSessionsWithDoc,
   tryExitMathBlock,
+  tryExitMathGroup,
   tryExpandAtCursor,
 } from '../overleaf/snippetRunner';
 import { createStatusBadge } from '../overleaf/statusBadge';
+import { createTabstopOverlay } from '../overleaf/tabstopOverlay';
 import { BRIDGE_EVENTS, type ExtensionSettings } from '../shared/types';
 
 export default defineContentScript({
@@ -19,40 +26,50 @@ export default defineContentScript({
     let settings: ExtensionSettings | null = null;
     const state = createRunnerState();
     const badge = createStatusBadge();
-    let badgeRaf = 0;
+    const overlay = createTabstopOverlay();
+    let uiRaf = 0;
 
-    // Coalesce badge updates to one animation frame per cursor/input event.
-    function scheduleBadgeUpdate(target: EventTarget | null): void {
-      cancelAnimationFrame(badgeRaf);
-      badgeRaf = requestAnimationFrame(() => {
-        if (!settings?.enabled || !settings.showStatusBadge) {
+    // Coalesce status badge and Tab-jump marker updates to one animation frame per event.
+    function scheduleUiUpdate(target: EventTarget | null): void {
+      cancelAnimationFrame(uiRaf);
+      uiRaf = requestAnimationFrame(() => {
+        if (!settings?.enabled) {
           badge.update('text', false);
+          overlay.clear();
           return;
         }
         const view = findEditorView(target);
         if (!view) {
           badge.update('text', false);
+          overlay.clear();
           return;
         }
-        const { mode } = scanMathContext(view.state.doc.toString(), view.state.selection.main.head);
-        badge.update(mode, true);
+        if (state.sessions.length > 0) syncSessionsWithDoc(view, state);
+        const doc = view.state.doc.toString();
+        const sel = view.state.selection.main;
+        const { mode } = scanMathContext(doc, sel.head);
+
+        let upcoming = getUpcomingTabstops(state.sessions);
+        // Outside an active snippet session, preview the stateless math-block Tab walk target.
+        if (upcoming.length === 0 && sel.empty) {
+          const walkTarget =
+            findMathGroupExit(doc, sel.head) ??
+            (getGridTabInsert(doc, sel.head) === null ? findMathBlockExit(doc, sel.head) : null);
+          if (walkTarget !== null) {
+            upcoming = [{ index: 0, from: walkTarget, to: walkTarget }];
+          }
+        }
+
+        badge.update(mode, settings.showStatusBadge, upcoming.length > 0);
+        overlay.update(view, upcoming, settings.showTabstopMarkers);
       });
     }
 
     window.addEventListener(BRIDGE_EVENTS.CONFIG_UPDATE, (ev) => {
       settings = (ev as CustomEvent<ExtensionSettings>).detail;
-      scheduleBadgeUpdate(document.activeElement);
+      scheduleUiUpdate(document.activeElement);
     });
     window.dispatchEvent(new CustomEvent(BRIDGE_EVENTS.REQUEST_CONFIG));
-
-    // Snapshot selection/doc length before CM6 mutates the buffer so tabstop offsets can be mapped.
-    document.addEventListener('beforeinput', (ev) => {
-      if (state.dispatching || state.sessions.length === 0) return;
-      const view = findEditorView(ev.target);
-      if (!view) return;
-      const sel = view.state.selection.main;
-      state.pendingEdit = { from: sel.from, to: sel.to, docLen: view.state.doc.length };
-    }, true);
 
     document.addEventListener('input', (ev) => {
       if (state.dispatching || !settings?.enabled) return;
@@ -63,22 +80,37 @@ export default defineContentScript({
       // Defer one microtask so CodeMirror's MutationObserver finishes committing the keystroke to `view.state.doc`.
       queueMicrotask(() => {
         if (!settings?.enabled) return;
-        syncSessionAfterInput(view, state);
+        syncSessionsWithDoc(view, state);
         // Only auto-expand on direct typing (`insertText`), never on undo/redo/paste/delete.
         if (inputEv.inputType === 'insertText') {
           tryExpandAtCursor(view, state, settings, true);
         }
-        scheduleBadgeUpdate(ev.target);
+        scheduleUiUpdate(ev.target);
       });
     }, true);
 
     document.addEventListener('keydown', (ev) => {
       if (!settings?.enabled) return;
       if (ev.key === 'Escape' && state.sessions.length > 0) {
-        state.sessions = [];
+        clearRunnerSessions(state);
+        scheduleUiUpdate(ev.target);
         return;
       }
-      if (ev.key !== 'Tab' || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+      if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+
+      if (ev.key === 'Enter') {
+        const view = findEditorView(ev.target);
+        if (!view) return;
+        const handled = ev.shiftKey ? tryExitGridEnv(view, state) : tryGridEnter(view, state);
+        if (handled) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          scheduleUiUpdate(ev.target);
+        }
+        return;
+      }
+
+      if (ev.key !== 'Tab') return;
       const view = findEditorView(ev.target);
       if (!view) return;
 
@@ -86,30 +118,39 @@ export default defineContentScript({
         if (stepTabstop(view, state, true)) {
           ev.preventDefault();
           ev.stopPropagation();
-          scheduleBadgeUpdate(ev.target);
+          scheduleUiUpdate(ev.target);
         }
         return;
       }
 
-      // Priority order on Tab: expand Tab snippet -> jump next tabstop -> jump past closing bracket or math block.
+      // Priority on Tab: Tab snippet -> active tabstop -> smart math walk -> grid `&` -> outer math block exit.
       if (
         tryExpandAtCursor(view, state, settings, false) ||
         stepTabstop(view, state, false) ||
+        tryExitMathGroup(view, state) ||
+        tryGridTab(view, state) ||
         tryExitMathBlock(view, state)
       ) {
         ev.preventDefault();
         ev.stopPropagation();
-        scheduleBadgeUpdate(ev.target);
+        scheduleUiUpdate(ev.target);
       }
     }, true);
 
-    document.addEventListener('keyup', (ev) => scheduleBadgeUpdate(ev.target), true);
+    document.addEventListener('keyup', (ev) => scheduleUiUpdate(ev.target), true);
     document.addEventListener('mouseup', (ev) => {
-      state.sessions = [];
-      scheduleBadgeUpdate(ev.target);
+      clearRunnerSessions(state);
+      scheduleUiUpdate(ev.target);
     }, true);
+    document.addEventListener('scroll', () => {
+      if (settings?.enabled && settings.showTabstopMarkers) scheduleUiUpdate(document.activeElement);
+    }, { capture: true, passive: true });
+    window.addEventListener('resize', () => {
+      if (settings?.enabled && settings.showTabstopMarkers) scheduleUiUpdate(document.activeElement);
+    });
     window.addEventListener('blur', () => {
-      state.sessions = [];
+      clearRunnerSessions(state);
+      overlay.clear();
       badge.update('text', false);
     });
   },

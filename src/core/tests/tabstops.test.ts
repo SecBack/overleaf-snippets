@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   createTabstopSession,
+  diffSingleEdit,
+  getUpcomingTabstops,
   mapTabstopSession,
   nextTabstop,
   parseTabstops,
@@ -110,5 +112,45 @@ describe('tabstops', () => {
 
     expect(parseTabstops('\\mathbb{R}', 0).tabstops).toEqual([]);
     expect(parseTabstops('\\alpha', 0).tabstops).toEqual([]);
+  });
+
+  it('diffs edits including Backspace and keeps multi-script tabstops synced', () => {
+    expect(diffSingleEdit('abc', 'abc')).toBeNull();
+    expect(diffSingleEdit('\\sum_{}^{}', '\\sum_{i=1}^{}')).toEqual({ from: 6, to: 6, insertedLength: 3 });
+    expect(diffSingleEdit('\\sum_{i=1}^{}', '\\sum_{i=}^{}')).toEqual({ from: 8, to: 9, insertedLength: 0 });
+
+    const { text, tabstops } = parseTabstops('\\sum_{$0}^{$1}$2', 0);
+    let session = createTabstopSession(tabstops)!;
+    // Type `i=1`, then Backspace `1` -> `\sum_{i=}^{}`
+    const afterType = '\\sum_{i=1}^{}';
+    const e1 = diffSingleEdit(text, afterType)!;
+    session = mapTabstopSession(session, e1.from, e1.to, e1.insertedLength);
+    const afterBackspace = '\\sum_{i=}^{}';
+    const e2 = diffSingleEdit(afterType, afterBackspace)!;
+    session = mapTabstopSession(session, e2.from, e2.to, e2.insertedLength);
+
+    const jumpUpper = nextTabstop(session);
+    expect(jumpUpper.tabstop.from).toBe(afterBackspace.indexOf('^{}') + 2);
+    const jumpOut = nextTabstop(jumpUpper.session!);
+    expect(jumpOut.tabstop.from).toBe(afterBackspace.length);
+  });
+
+  it('lists upcoming tabstops from innermost to outermost session in Tab order', () => {
+    const sum = createTabstopSession(parseTabstops('\\sum_{$0}^{$1}$2', 0).tabstops)!;
+    expect(getUpcomingTabstops([sum]).map((t) => t.index)).toEqual([1, 2]);
+
+    const step1 = nextTabstop(sum);
+    expect(getUpcomingTabstops([step1.session!]).map((t) => t.index)).toEqual([2]);
+
+    const step2 = nextTabstop(step1.session!);
+    expect(step2.session).toBeNull();
+    expect(getUpcomingTabstops([])).toEqual([]);
+
+    const outer = createTabstopSession(parseTabstops('\\frac{1}{$0}$1', 0).tabstops)!;
+    const inner = createTabstopSession(parseTabstops('^{$0}$1', 10).tabstops)!;
+    expect(getUpcomingTabstops([outer, inner])).toEqual([
+      { index: 1, from: 13, to: 13 },
+      { index: 1, from: 10, to: 10 },
+    ]);
   });
 });

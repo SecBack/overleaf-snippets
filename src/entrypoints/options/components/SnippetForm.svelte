@@ -91,7 +91,7 @@
   <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
     <label class="flex flex-col gap-1 text-xs">
       <span class="text-slate-400">Trigger</span>
-      <input bind:value={trigger} required class="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 font-mono text-sm focus:border-emerald-500 focus:outline-none" placeholder="e.g. @a or rd" />
+      <input bind:value={trigger} required class="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 font-mono text-sm focus:border-emerald-500 focus:outline-none" placeholder="e.g. mu or rd" />
     </label>
     <div class="flex flex-col gap-1 text-xs">
       <label class="flex flex-col gap-1">

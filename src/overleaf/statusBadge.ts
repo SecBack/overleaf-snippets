@@ -47,15 +47,15 @@ export function createStatusBadge() {
       userSelect: 'none',
       backdropFilter: 'blur(6px)',
       border: '1px solid transparent',
-      transition: 'background-color 120ms ease, color 120ms ease',
+      transition: 'background-color 120ms ease, color 120ms ease, border-color 120ms ease',
     });
     document.body.appendChild(el);
     return el;
   }
 
   return {
-    // Refresh the badge visibility and color/label for the current math mode.
-    update(mode: MathMode, visible: boolean) {
+    // Refresh badge visibility, mode label, and active-tabstop indicator (`· ⇥`).
+    update(mode: MathMode, visible: boolean, hasTabstop = false) {
       if (!visible || !document.body) {
         if (el) el.style.display = 'none';
         return;
@@ -65,8 +65,8 @@ export function createStatusBadge() {
       badge.style.display = 'block';
       badge.style.backgroundColor = s.bg;
       badge.style.color = s.color;
-      badge.style.borderColor = s.border;
-      badge.textContent = s.label;
+      badge.style.borderColor = hasTabstop ? 'rgba(245, 158, 11, 0.85)' : s.border;
+      badge.textContent = hasTabstop ? `${s.label} · ⇥` : s.label;
     },
     // Detach the badge element from the page.
     remove() {

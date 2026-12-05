@@ -9,6 +9,7 @@ export function getDefaultSettings(): ExtensionSettings {
   return {
     enabled: true,
     showStatusBadge: true,
+    showTabstopMarkers: true,
     autoFraction: true,
     snippets: DEFAULT_SNIPPETS.map((s) => ({ ...s })),
   };
@@ -36,6 +37,10 @@ function normalizeSettings(raw: unknown): ExtensionSettings {
       typeof obj.showStatusBadge === 'boolean'
         ? obj.showStatusBadge
         : defaults.showStatusBadge,
+    showTabstopMarkers:
+      typeof obj.showTabstopMarkers === 'boolean'
+        ? obj.showTabstopMarkers
+        : defaults.showTabstopMarkers,
     autoFraction:
       typeof obj.autoFraction === 'boolean' ? obj.autoFraction : defaults.autoFraction,
     snippets: Array.isArray(obj.snippets) ? backfillCategories(obj.snippets) : defaults.snippets,

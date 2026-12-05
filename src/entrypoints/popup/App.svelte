@@ -16,7 +16,7 @@
   });
 
   // Flip a boolean setting and persist it immediately to chrome.storage.local.
-  async function toggle(key: 'enabled' | 'showStatusBadge' | 'autoFraction') {
+  async function toggle(key: 'enabled' | 'showStatusBadge' | 'showTabstopMarkers' | 'autoFraction') {
     settings = { ...settings, [key]: !settings[key] };
     await saveSettings(settings);
   }
@@ -50,6 +50,11 @@
     <label class="flex items-center justify-between rounded-lg bg-slate-900 px-3 py-2 cursor-pointer hover:bg-slate-800/80">
       <span>Show MATH / TEXT Badge</span>
       <input type="checkbox" class="accent-emerald-500 h-4 w-4" checked={settings.showStatusBadge} disabled={!loaded} onchange={() => toggle('showStatusBadge')} />
+    </label>
+
+    <label class="flex items-center justify-between rounded-lg bg-slate-900 px-3 py-2 cursor-pointer hover:bg-slate-800/80">
+      <span>Show Tab Jump Marker</span>
+      <input type="checkbox" class="accent-emerald-500 h-4 w-4" checked={settings.showTabstopMarkers} disabled={!loaded} onchange={() => toggle('showTabstopMarkers')} />
     </label>
 
     <label class="flex items-center justify-between rounded-lg bg-slate-900 px-3 py-2 cursor-pointer hover:bg-slate-800/80">

@@ -19,6 +19,7 @@ export interface Snippet {
 export interface ExtensionSettings {
   enabled: boolean;
   showStatusBadge: boolean;
+  showTabstopMarkers: boolean;
   autoFraction: boolean;
   snippets: Snippet[];
 }
