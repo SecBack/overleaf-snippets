@@ -2,18 +2,9 @@ import { scanMathStack } from './mathContext';
 
 const END_ENV_RE = /^\\end[ \t]*\{([^}]*)\}/;
 const BEGIN_END_RE = /^\\(?:begin|end)(?![a-zA-Z])/;
-const BEGIN_END_BEFORE_RE = /\\(?:begin|end)[ \t]*$/;
 const NEXT_BRACE_RE = /^(?:\[[^\]]+\])?(?:[_^])?\{([ \t]*)/;
 const CLOSING_DELIM_RE =
   /^(?:[}\])]|\\\}|\\(?:rangle|rfloor|rceil)(?![a-zA-Z])|\\right(?:\.|[)\]|]|\\\}|\\(?:rangle|rfloor|rceil)(?![a-zA-Z])))/;
-const HAS_WORD_CHAR_RE = /[a-zA-Z0-9]|\\[a-zA-Z]/;
-
-// Check whether the character at `idx` is preceded by an odd number of backslashes (e.g., `\{` vs `\\{`).
-function isEscaped(doc: string, idx: number): boolean {
-  let slashes = 0;
-  for (let i = idx - 1; i >= 0 && doc[i] === '\\'; i--) slashes++;
-  return slashes % 2 === 1;
-}
 
 // Enter a `{`, `_{`, `^{`, or `[...]{` bracket at `pos` (plus `(`, `[`, `\{` when `allowParen`), or return `pos`.
 function enterBracket(doc: string, pos: number, allowParen: boolean): number {
@@ -36,37 +27,6 @@ function matchDelimiterAt(doc: string, s: number): number | null {
   return match ? enterBracket(doc, s + match[0].length, false) : null;
 }
 
-// Jump directly to a nested `{` or out/across the enclosing `{...}` when inside braces (e.g., `\sum_{i=1}^{n}`).
-function findEnclosingBraceWalk(doc: string, pos: number): number | null {
-  let depth = 0;
-  let openIdx = -1;
-  for (let i = pos - 1; i >= 0; i--) {
-    const ch = doc[i];
-    if (ch === '$' && !isEscaped(doc, i)) break;
-    if ((ch === '(' || ch === '[') && i > 0 && doc[i - 1] === '\\' && !isEscaped(doc, i - 1)) break;
-    if (ch === '}' && !isEscaped(doc, i)) depth++;
-    else if (ch === '{' && !isEscaped(doc, i)) {
-      if (depth === 0) { openIdx = i; break; }
-      depth--;
-    }
-  }
-  if (openIdx === -1 || BEGIN_END_BEFORE_RE.test(doc.slice(Math.max(0, openIdx - 16), openIdx))) return null;
-
-  depth = 0;
-  for (let i = pos; i < doc.length; i++) {
-    const ch = doc[i];
-    if (ch === '$' && !isEscaped(doc, i)) return null;
-    if (ch === '{' && !isEscaped(doc, i)) {
-      if (depth === 0) return i + 1;
-      depth++;
-    } else if (ch === '}' && !isEscaped(doc, i)) {
-      if (depth === 0) return matchDelimiterAt(doc, i);
-      depth--;
-    }
-  }
-  return null;
-}
-
 // Return true when `pos` starts a boundary where a contiguous non-space math word must stop.
 function isWordStop(doc: string, pos: number): boolean {
   const ch = doc.charAt(pos);
@@ -79,7 +39,7 @@ function isWordStop(doc: string, pos: number): boolean {
   return CLOSING_DELIM_RE.test(doc.slice(pos)) || BEGIN_END_RE.test(doc.slice(pos));
 }
 
-// Read the end offset of a contiguous non-space math word (e.g., `x_i`, `2\pi`, `\sigma_0`) at `pos`, or -1.
+// Read the end offset of a contiguous non-space math word (e.g., `x_i`, `2\pi`, `-`) at `pos`, or -1.
 function readWordEnd(doc: string, pos: number): number {
   let end = pos;
   while (end < doc.length && !isWordStop(doc, end)) {
@@ -87,50 +47,31 @@ function readWordEnd(doc: string, pos: number): number {
     // Keep two-char escaped symbols (like `\_` or `\,`) intact without crossing whitespace or EOF.
     end += doc.charAt(end) === '\\' && next !== '' && !/[a-zA-Z\s]/.test(next) ? 2 : 1;
   }
-  // Reject punctuation-only spans (like standalone `+` or `=`) so space scanning skips to the next term.
-  return end > pos && HAS_WORD_CHAR_RE.test(doc.slice(pos, end)) ? end : -1;
+  return end > pos ? end : -1;
 }
 
-// Walk across a math expression: closing delimiter -> enclosing brace jump -> word/bracket -> next token.
+// Advance from `pos` past horizontal spaces to the next delimiter exit, word end, or bracket interior.
 function walkMathToken(doc: string, pos: number): number | null {
   let s = pos;
   while (s < doc.length && (doc[s] === ' ' || doc[s] === '\t')) s++;
+  if (s >= doc.length) return null;
+
   const delimExit = matchDelimiterAt(doc, s);
   if (delimExit !== null) return delimExit;
 
-  const braceJump = findEnclosingBraceWalk(doc, pos);
-  if (braceJump !== null) return braceJump;
-
-  const wordEnd = readWordEnd(doc, pos);
+  const wordEnd = readWordEnd(doc, s);
   if (wordEnd !== -1) return enterBracket(doc, wordEnd, true);
 
-  const bracket = enterBracket(doc, pos, true);
-  if (bracket > pos) return bracket;
-
-  // Between spaces or operators on the same line, advance to the start of the next word, bracket, or delimiter.
-  for (let k = pos; k < doc.length; k++) {
-    const c = doc.charAt(k);
-    if (c === '\n' || c === '\r' || c === '$' || c === '&') return null;
-    if (c === '\\') {
-      const next = doc.charAt(k + 1);
-      if (next === '\\' || next === ')' || next === ']' || BEGIN_END_RE.test(doc.slice(k))) return null;
-    }
-    const delim = matchDelimiterAt(doc, k);
-    if (delim !== null) return delim;
-    const enter = enterBracket(doc, k, true);
-    if (enter > k) return enter;
-    if (readWordEnd(doc, k) !== -1) return k;
-  }
-  return null;
+  const bracket = enterBracket(doc, s, true);
+  return bracket > s ? bracket : null;
 }
 
 // Walk to the next word, bracket, or closing delimiter inside math mode or `\text{...}`.
 export function findMathGroupExit(doc: string, pos: number): number | null {
   if (pos < 0 || pos >= doc.length) return null;
   const { mode, inComment, topFrame } = scanMathStack(doc, pos);
-  if (inComment || !topFrame) return null;
-  if (topFrame.kind === 'textCmd') return findEnclosingBraceWalk(doc, pos);
-  return mode === 'text' ? null : walkMathToken(doc, pos);
+  if (inComment || !topFrame || (mode === 'text' && topFrame.kind !== 'textCmd')) return null;
+  return walkMathToken(doc, pos);
 }
 
 // Jump past the outer math block closing delimiter (`$`, `$$`, `\)`, `\]`, `\end{...}`), or null.

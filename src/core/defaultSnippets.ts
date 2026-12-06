@@ -9,11 +9,15 @@ interface RawGroup {
   items: RawTuple[];
 }
 
+// Match a LaTeX symbol (`\mu`, `\alpha`, `\nabla`) or single letter before postfix accents, skipping `\widehat`/`\cdot`/`\vdots` etc.
+const ACCENT_TARGET = '\\\\(?!wide|over|under|bigo|dd)[a-zA-Z]{2,}|[a-zA-Z]';
+
 const RAW_GROUPS: RawGroup[] = [
   {
     category: 'Math Openers & Environments',
     items: [
       ['mk', '$$0$', 'tAw', 'Inline math'],
+      ['ml', '$$$0$$', 'tAw', 'Large math block (display)'],
       ['dm', '$$\n$0\n$$', 'tAw', 'Display math'],
       ['ali', '\\begin{align*}\n\t$0\n\\end{align*}', 'tw', 'Align* environment'],
       ['eq', '\\begin{equation}\n\t$0\n\\end{equation}', 'tw', 'Equation environment'],
@@ -109,11 +113,16 @@ const RAW_GROUPS: RawGroup[] = [
   {
     category: 'Accents',
     items: [
-      ['([a-zA-Z])hat', '\\hat{[[1]]}', 'rmAw', 'Hat accent'],
-      ['([a-zA-Z])bar', '\\bar{[[1]]}', 'rmAw', 'Bar accent'],
-      ['([a-zA-Z])vec', '\\vec{[[1]]}', 'rmAw', 'Vector arrow'],
-      ['([a-zA-Z])dot', '\\dot{[[1]]}', 'rmAw', 'Dot accent'],
-      ['([a-zA-Z])tilde', '\\tilde{[[1]]}', 'rmAw', 'Tilde accent'],
+      [`(${ACCENT_TARGET})hat`, '\\hat{[[1]]}', 'rmAw', 'Hat accent (postfix)'],
+      [`(${ACCENT_TARGET})bar`, '\\bar{[[1]]}', 'rmAw', 'Bar accent (postfix)'],
+      [`(${ACCENT_TARGET})vec`, '\\vec{[[1]]}', 'rmAw', 'Vector arrow (postfix)'],
+      [`(${ACCENT_TARGET})dot`, '\\dot{[[1]]}', 'rmAw', 'Dot accent (postfix)'],
+      [`(${ACCENT_TARGET})tilde`, '\\tilde{[[1]]}', 'rmAw', 'Tilde accent (postfix)'],
+      ['hat', '\\hat{$0}$1', 'mAw', 'Hat accent'],
+      ['bar', '\\bar{$0}$1', 'mAw', 'Bar accent'],
+      ['vec', '\\vec{$0}$1', 'mAw', 'Vector arrow'],
+      ['dot', '\\dot{$0}$1', 'mAw', 'Dot accent'],
+      ['tilde', '\\tilde{$0}$1', 'mAw', 'Tilde accent'],
     ],
   },
   {

@@ -1,14 +1,10 @@
-import { getUpcomingTabstops } from '../core/engine/tabstops';
 import { scanMathContext } from '../core/math/mathContext';
 import { findMathBlockExit, findMathGroupExit } from '../core/math/mathExit';
 import { getGridTabInsert } from '../core/math/matrixShortcuts';
 import { findEditorView } from '../overleaf/cm6Adapter';
 import { tryExitGridEnv, tryGridEnter, tryGridTab } from '../overleaf/gridRunner';
 import {
-  clearRunnerSessions,
   createRunnerState,
-  stepTabstop,
-  syncSessionsWithDoc,
   tryExitMathBlock,
   tryExitMathGroup,
   tryExpandAtCursor,
@@ -44,21 +40,14 @@ export default defineContentScript({
           overlay.clear();
           return;
         }
-        if (state.sessions.length > 0) syncSessionsWithDoc(view, state);
         const doc = view.state.doc.toString();
         const sel = view.state.selection.main;
         const { mode } = scanMathContext(doc, sel.head);
-
-        let upcoming = getUpcomingTabstops(state.sessions);
-        // Outside an active snippet session, preview the stateless math-block Tab walk target.
-        if (upcoming.length === 0 && sel.empty) {
-          const walkTarget =
-            findMathGroupExit(doc, sel.head) ??
-            (getGridTabInsert(doc, sel.head) === null ? findMathBlockExit(doc, sel.head) : null);
-          if (walkTarget !== null) {
-            upcoming = [{ index: 0, from: walkTarget, to: walkTarget }];
-          }
-        }
+        const walkTarget = sel.empty
+          ? findMathGroupExit(doc, sel.head) ??
+            (getGridTabInsert(doc, sel.head) === null ? findMathBlockExit(doc, sel.head) : null)
+          : null;
+        const upcoming = walkTarget !== null ? [{ index: 0, from: walkTarget, to: walkTarget }] : [];
 
         badge.update(mode, settings.showStatusBadge, upcoming.length > 0);
         overlay.update(view, upcoming, settings.showTabstopMarkers);
@@ -80,7 +69,6 @@ export default defineContentScript({
       // Defer one microtask so CodeMirror's MutationObserver finishes committing the keystroke to `view.state.doc`.
       queueMicrotask(() => {
         if (!settings?.enabled) return;
-        syncSessionsWithDoc(view, state);
         // Only auto-expand on direct typing (`insertText`), never on undo/redo/paste/delete.
         if (inputEv.inputType === 'insertText') {
           tryExpandAtCursor(view, state, settings, true);
@@ -90,13 +78,7 @@ export default defineContentScript({
     }, true);
 
     document.addEventListener('keydown', (ev) => {
-      if (!settings?.enabled) return;
-      if (ev.key === 'Escape' && state.sessions.length > 0) {
-        clearRunnerSessions(state);
-        scheduleUiUpdate(ev.target);
-        return;
-      }
-      if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+      if (!settings?.enabled || ev.ctrlKey || ev.metaKey || ev.altKey) return;
 
       if (ev.key === 'Enter') {
         const view = findEditorView(ev.target);
@@ -110,23 +92,13 @@ export default defineContentScript({
         return;
       }
 
-      if (ev.key !== 'Tab') return;
+      if (ev.key !== 'Tab' || ev.shiftKey) return;
       const view = findEditorView(ev.target);
       if (!view) return;
 
-      if (ev.shiftKey) {
-        if (stepTabstop(view, state, true)) {
-          ev.preventDefault();
-          ev.stopPropagation();
-          scheduleUiUpdate(ev.target);
-        }
-        return;
-      }
-
-      // Priority on Tab: Tab snippet -> active tabstop -> smart math walk -> grid `&` -> outer math block exit.
+      // Priority on Tab: Tab snippet -> math word/bracket walk -> grid `&` -> outer math block exit.
       if (
         tryExpandAtCursor(view, state, settings, false) ||
-        stepTabstop(view, state, false) ||
         tryExitMathGroup(view, state) ||
         tryGridTab(view, state) ||
         tryExitMathBlock(view, state)
@@ -138,10 +110,7 @@ export default defineContentScript({
     }, true);
 
     document.addEventListener('keyup', (ev) => scheduleUiUpdate(ev.target), true);
-    document.addEventListener('mouseup', (ev) => {
-      clearRunnerSessions(state);
-      scheduleUiUpdate(ev.target);
-    }, true);
+    document.addEventListener('mouseup', (ev) => scheduleUiUpdate(ev.target), true);
     document.addEventListener('scroll', () => {
       if (settings?.enabled && settings.showTabstopMarkers) scheduleUiUpdate(document.activeElement);
     }, { capture: true, passive: true });
@@ -149,7 +118,6 @@ export default defineContentScript({
       if (settings?.enabled && settings.showTabstopMarkers) scheduleUiUpdate(document.activeElement);
     });
     window.addEventListener('blur', () => {
-      clearRunnerSessions(state);
       overlay.clear();
       badge.update('text', false);
     });

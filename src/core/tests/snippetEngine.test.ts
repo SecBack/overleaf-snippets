@@ -59,10 +59,15 @@ describe('snippetEngine', () => {
     expect(autoText('admin')).toBeNull();
     expect(autoText('equal')).toBeNull();
     expect(autoText('realize')).toBeNull();
+    expect(autoText('html')).toBeNull();
+    expect(autoText('5ml')).toBeNull();
     expect(autoText('the mk')?.replacement).toBe('$$0$');
+    expect(autoText('the ml')?.replacement).toBe('$$$0$$');
 
     const autoMath = (doc: string) =>
       matchSnippet({ doc, cursor: doc.length, mode: 'inline', snippets: DEFAULT_SNIPPETS, autoOnly: true, autoFraction: true });
+
+    expect(autoMath('ml')).toBeNull();
 
     expect(autoMath('sin')?.replacement).toBe('\\sin');
     expect(autoMath('\\sin')).toBeNull();
@@ -90,6 +95,30 @@ describe('snippetEngine', () => {
     expect(autoMath('cdot')?.replacement).toBe('\\cdot');
     expect(autoMath('\\cdot')).toBeNull();
     expect(autoMath('xdot')?.replacement).toBe('\\dot{x}');
+    expect(autoMath('xhat')?.replacement).toBe('\\hat{x}');
+    expect(autoMath('\\muhat')?.replacement).toBe('\\hat{\\mu}');
+    expect(autoMath('\\alphabar')?.replacement).toBe('\\bar{\\alpha}');
+    expect(autoMath('\\thetavec')?.replacement).toBe('\\vec{\\theta}');
+    expect(autoMath('\\phidot')?.replacement).toBe('\\dot{\\phi}');
+    expect(autoMath('\\sigmatilde')?.replacement).toBe('\\tilde{\\sigma}');
+    expect(autoMath('\\Omegahat')?.replacement).toBe('\\hat{\\Omega}');
+    expect(autoMath('hat')?.replacement).toBe('\\hat{$0}$1');
+    expect(autoMath('bar')?.replacement).toBe('\\bar{$0}$1');
+    expect(autoMath('vec')?.replacement).toBe('\\vec{$0}$1');
+    expect(autoMath('dot')?.replacement).toBe('\\dot{$0}$1');
+    expect(autoMath('tilde')?.replacement).toBe('\\tilde{$0}$1');
+    expect(autoMath('\\hat')).toBeNull();
+    expect(autoMath('\\widehat')).toBeNull();
+    expect(autoMath('\\widetilde')).toBeNull();
+    expect(autoMath('\\vdot')).toBeNull();
+    expect(autoMath('\\ldot')).toBeNull();
+    expect(autoMath('\\ddot')).toBeNull();
+    expect(autoMath('\\dddot')).toBeNull();
+    expect(autoMath('\\hbar')).toBeNull();
+    expect(autoMath('\\overbar')).toBeNull();
+    expect(autoMath('\\underbar')).toBeNull();
+    expect(autoMath('\\bigodot')).toBeNull();
+    expect(autoText('hat')).toBeNull();
     expect(autoMath('times')?.replacement).toBe('\\times');
     expect(autoMath('\\times')).toBeNull();
     expect(autoMath('average')?.replacement).toBe('\\left\\langle $0 \\right\\rangle$1');

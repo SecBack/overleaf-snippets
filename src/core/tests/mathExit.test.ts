@@ -9,10 +9,10 @@ describe('mathExit', () => {
     const d2 = '$x^2   $ hello';
     expect(findMathExitOffset(d2, 4)).toBe(8);
 
-    // Inside `$x + y$`, Tab jumps from after `x` to start of `y`, then end of `y`, then past `$`
+    // Inside `$x + y$`, Tab jumps from after `x` to after `+`, then after `y`, then past `$`
     const d3 = '$x + y$';
     const p1 = findMathExitOffset(d3, 2);
-    expect(p1).toBe(d3.indexOf('y'));
+    expect(p1).toBe(d3.indexOf('+') + 1);
     const p2 = findMathExitOffset(d3, p1!);
     expect(p2).toBe(d3.indexOf('y') + 1);
     expect(findMathExitOffset(d3, p2!)).toBe(d3.length);
@@ -59,27 +59,49 @@ describe('mathExit', () => {
     expect(findMathExitOffset(rightParen, rightParen.indexOf('x') + 1)).toBe(rightParen.indexOf('\\right)') + 7);
   });
 
-  it('jumps out of enclosing {i=1} to ^{n} in 1 Tab and walks the full video equation cleanly', () => {
-    // `\sum_{|i=1}^{n}` -> 1 Tab -> `^{|n}` -> 1 Tab -> `^{n}|`
+  it('walks word-by-word inside braces and enters brackets on delimiters/commands', () => {
+    // `$$Z = \sqrt{n} \frac{{\hat{\mu}| - \mu}}{\hat{\sigma}} \sim N(0, 1)$$`
+    const zEq = '$$Z = \\sqrt{n} \\frac{{\\hat{\\mu} - \\mu}}{\\hat{\\sigma}} \\sim N(0, 1)$$';
+    const z1 = findMathExitOffset(zEq, zEq.indexOf(' - \\mu'));
+    expect(z1).toBe(zEq.indexOf('- \\mu') + 1);
+    const z2 = findMathExitOffset(zEq, z1!);
+    expect(z2).toBe(zEq.indexOf('}}'));
+    const z3 = findMathExitOffset(zEq, z2!);
+    expect(z3).toBe(zEq.indexOf('}}{') + 1);
+    const z4 = findMathExitOffset(zEq, z3!);
+    expect(z4).toBe(zEq.indexOf('\\hat{\\sigma}'));
+    const z5 = findMathExitOffset(zEq, z4!);
+    expect(z5).toBe(zEq.indexOf('\\sigma}'));
+
+    // `\sum_{|i=1}^{n}` -> `i=1|` -> `^{|n}` -> `^{n|}` -> `^{n}|` -> `$|`
     const sum = '$\\sum_{i=1}^{n}$';
-    const intoSup = findMathExitOffset(sum, sum.indexOf('i=1'));
+    const afterI = findMathExitOffset(sum, sum.indexOf('i=1'));
+    expect(afterI).toBe(sum.indexOf('}^{n}'));
+    const intoSup = findMathExitOffset(sum, afterI!);
     expect(intoSup).toBe(sum.indexOf('^{n}') + 2);
-    const outSup = findMathExitOffset(sum, intoSup!);
+    const afterN = findMathExitOffset(sum, intoSup!);
+    expect(afterN).toBe(sum.indexOf('^{n}') + 3);
+    const outSup = findMathExitOffset(sum, afterN!);
     expect(outSup).toBe(sum.indexOf('^{n}') + 4);
     expect(findMathExitOffset(sum, outSup!)).toBe(sum.length);
 
-    // `\frac{|a + b}{c + d}` -> 1 Tab -> `{|c + d}` -> 1 Tab -> `\frac{a + b}{c + d}|`
+    // `\frac{|a + b}{c + d}` walks `a|` -> `+|` -> `b|` -> `{|c + d}`
     const frac = '$\\frac{a + b}{c + d}$';
-    const intoDen = findMathExitOffset(frac, frac.indexOf('a + b'));
-    expect(intoDen).toBe(frac.indexOf('{c + d}') + 1);
-    const outDen = findMathExitOffset(frac, intoDen!);
-    expect(outDen).toBe(frac.indexOf('{c + d}') + 7);
+    const f1 = findMathExitOffset(frac, frac.indexOf('a + b'));
+    expect(f1).toBe(frac.indexOf(' + b'));
+    const f2 = findMathExitOffset(frac, f1!);
+    expect(f2).toBe(frac.indexOf('+') + 1);
+    const f3 = findMathExitOffset(frac, f2!);
+    expect(f3).toBe(frac.indexOf('}{'));
+    expect(findMathExitOffset(frac, f3!)).toBe(frac.indexOf('{c + d}') + 1);
 
-    // Nested braces `\frac{1}{|4^{23}}` -> `^{|23}` -> `^{23}|}` -> `^{23}}|`
+    // Nested braces `\frac{1}{|4^{23}}` -> `^{|23}` -> `^{23|}` -> `^{23}|}` -> `^{23}}|`
     const nested = '$\\frac{1}{4^{23}}$';
     const inPow = findMathExitOffset(nested, nested.indexOf('4^'));
     expect(inPow).toBe(nested.indexOf('^{23}') + 2);
-    const outPow = findMathExitOffset(nested, inPow!);
+    const afterPowDigits = findMathExitOffset(nested, inPow!);
+    expect(nested.slice(afterPowDigits!)).toBe('}}$');
+    const outPow = findMathExitOffset(nested, afterPowDigits!);
     expect(nested.slice(outPow!)).toBe('}$');
     expect(findMathExitOffset(nested, outPow!)).toBe(nested.length - 1);
 
@@ -94,9 +116,8 @@ describe('mathExit', () => {
       pos = next!;
     }
     expect(pos).toBe(eq.length);
-    // Verify `_{i=1}` jumps directly to `^{|n}` in one step without stopping at `=`, `1`, `}`
     expect(stops).toContain(eq.indexOf('^{n}') + 2);
-    expect(stops).toContain(eq.indexOf('\\frac'));
+    expect(stops).toContain(eq.indexOf('{1}') + 1);
   });
 
   it('walks partial commands and numbers cleanly and leaves grid & prose alone', () => {
@@ -138,7 +159,7 @@ describe('mathExit', () => {
     const s1 = findMathExitOffset(xiPlusYj, 1);
     expect(s1).toBe(4);
     const s2 = findMathExitOffset(xiPlusYj, s1!);
-    expect(s2).toBe(xiPlusYj.indexOf('y_j'));
+    expect(s2).toBe(xiPlusYj.indexOf('+') + 1);
     const s3 = findMathExitOffset(xiPlusYj, s2!);
     expect(s3).toBe(xiPlusYj.indexOf('y_j') + 3);
     expect(findMathExitOffset(xiPlusYj, s3!)).toBe(xiPlusYj.length);
@@ -147,7 +168,7 @@ describe('mathExit', () => {
     const p1 = findMathExitOffset(powPi, 1);
     expect(p1).toBe(powPi.indexOf(' + '));
     const p2 = findMathExitOffset(powPi, p1!);
-    expect(p2).toBe(powPi.indexOf('2\\pi'));
+    expect(p2).toBe(powPi.indexOf('+') + 1);
     const p3 = findMathExitOffset(powPi, p2!);
     expect(p3).toBe(powPi.indexOf('$', 1));
     expect(findMathExitOffset(powPi, p3!)).toBe(powPi.length);
@@ -163,11 +184,13 @@ describe('mathExit', () => {
 
     const negTerm = '$a = -x_i$';
     const n1 = findMathExitOffset(negTerm, 2);
-    expect(n1).toBe(negTerm.indexOf('-x_i'));
-    expect(findMathExitOffset(negTerm, n1!)).toBe(negTerm.indexOf('$', 1));
+    expect(n1).toBe(negTerm.indexOf('=') + 1);
+    const n2 = findMathExitOffset(negTerm, n1!);
+    expect(n2).toBe(negTerm.indexOf('$', 1));
+    expect(findMathExitOffset(negTerm, n2!)).toBe(negTerm.length);
   });
 
-  it('enters attached brackets directly on closing delimiters and exits \\text{...} cleanly', () => {
+  it('enters attached brackets directly on closing delimiters and walks \\text{...} word-by-word', () => {
     const rangleEmpty = '$\\langle x \\rangle_{}$';
     const intoSub = findMathExitOffset(rangleEmpty, rangleEmpty.indexOf('\\rangle'));
     expect(intoSub).toBe(rangleEmpty.indexOf('_{}') + 2);
@@ -183,6 +206,10 @@ describe('mathExit', () => {
     expect(findMathExitOffset(rightSub, rightSub.indexOf('x') + 1)).toBe(rightSub.indexOf('{i}') + 1);
 
     const textCmd = '$\\text{hello world}$';
-    expect(findMathExitOffset(textCmd, textCmd.indexOf('hello'))).toBe(textCmd.indexOf('}$') + 1);
+    const t1 = findMathExitOffset(textCmd, textCmd.indexOf('hello'));
+    expect(t1).toBe(textCmd.indexOf(' world}'));
+    const t2 = findMathExitOffset(textCmd, t1!);
+    expect(t2).toBe(textCmd.indexOf('}$'));
+    expect(findMathExitOffset(textCmd, t2!)).toBe(textCmd.indexOf('}$') + 1);
   });
 });
