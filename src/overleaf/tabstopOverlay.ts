@@ -9,12 +9,11 @@ function isWithinViewport(rect: CM6Rect, clip: DOMRect | undefined): boolean {
   return rect.bottom > clip.top && rect.top < clip.bottom && rect.right > clip.left && rect.left < clip.right;
 }
 
-// Build the glowing amber marker (and optional `⇥` cap for the immediate next stop) outside `.cm-content`.
+// Build a subtle translucent amber cursor bar (or underline highlight for a range) outside `.cm-content`.
 function renderMarker(
   container: HTMLDivElement,
   startRect: CM6Rect,
   endRect: CM6Rect | null,
-  clip: DOMRect | undefined,
   isNext: boolean,
 ): void {
   const height = Math.max(12, startRect.bottom - startRect.top);
@@ -27,39 +26,15 @@ function renderMarker(
     height: `${height}px`,
     borderRadius: sameLineRange ? '2px' : '1px',
     left: sameLineRange ? `${startRect.left}px` : `${startRect.left - 1}px`,
-    width: sameLineRange ? `${Math.max(4, endRect.right - startRect.left)}px` : isNext ? '2.5px' : '2px',
+    width: sameLineRange ? `${Math.max(4, endRect.right - startRect.left)}px` : isNext ? '1.5px' : '1px',
     backgroundColor: sameLineRange
-      ? isNext ? 'rgba(245, 158, 11, 0.2)' : 'rgba(245, 158, 11, 0.09)'
-      : isNext ? '#f59e0b' : 'rgba(245, 158, 11, 0.42)',
+      ? isNext ? 'rgba(245, 158, 11, 0.11)' : 'rgba(245, 158, 11, 0.05)'
+      : isNext ? 'rgba(245, 158, 11, 0.55)' : 'rgba(245, 158, 11, 0.25)',
     borderBottom: sameLineRange
-      ? isNext ? '2px solid #f59e0b' : '1px solid rgba(245, 158, 11, 0.45)'
+      ? isNext ? '1.5px solid rgba(245, 158, 11, 0.5)' : '1px solid rgba(245, 158, 11, 0.22)'
       : 'none',
-    boxShadow: !sameLineRange && isNext ? '0 0 6px rgba(245, 158, 11, 0.7)' : 'none',
   });
   container.appendChild(bar);
-
-  if (!isNext) return;
-  const cap = document.createElement('div');
-  // Flip the `⇥` cap below the line if placing it above would clip past the editor top edge.
-  const minTop = clip ? clip.top : 0;
-  const capTop = startRect.top - 13 >= minTop ? startRect.top - 13 : startRect.bottom + 1;
-  Object.assign(cap.style, {
-    position: 'fixed',
-    left: `${Math.max(2, startRect.left - 5)}px`,
-    top: `${capTop}px`,
-    height: '12px',
-    lineHeight: '12px',
-    padding: '0 3px',
-    borderRadius: '3px',
-    backgroundColor: '#f59e0b',
-    color: '#0f172a',
-    fontSize: '9px',
-    fontWeight: '700',
-    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
-    boxShadow: '0 1px 3px rgba(0, 0, 0, 0.35)',
-  });
-  cap.textContent = '⇥';
-  container.appendChild(cap);
 }
 
 // Create and manage the floating overlay displaying upcoming Tab jump targets in Overleaf.
@@ -102,7 +77,7 @@ export function createTabstopOverlay() {
         const startRect = view.coordsAtPos(from, 1);
         if (!startRect || !isWithinViewport(startRect, clip)) continue;
         const endRect = to > from ? view.coordsAtPos(to, -1) : null;
-        renderMarker(container, startRect, endRect, clip, i === 0);
+        renderMarker(container, startRect, endRect, i === 0);
       }
     },
     // Clear rendered tabstop markers without detaching the overlay container.
